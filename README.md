@@ -7,9 +7,6 @@ Built as a modular foundation that will grow with additional tools and capabilit
 ![OpenAI](https://img.shields.io/badge/OpenAI-412991?style=flat&logo=openai&logoColor=white)
 ![Bun](https://img.shields.io/badge/Bun-000000?style=flat&logo=bun&logoColor=white)
 
-## ⚠️ Status: Early-stage / initial commit.
-- The current version focuses on core agent structure and basic financial reasoning. More tools and integrations are planned.
-
 ## ✨ Features
 
 - **6 finance tools** with natural language processing
@@ -22,6 +19,11 @@ Built as a modular foundation that will grow with additional tools and capabilit
 |-------------------------|-----------------------------------------|
 | `time`                  | Report current time and date            |
 | `calculator`            | Basic arithmetic and complex expressions |
+| `tip_calculator` | Calculate tip and total amount |
+| `loan_calculator` | Calculate monthly loan payments |
+| `savings_calculator` | Calculate monthly savings for goals |
+| `unit_converter` | Convert length, weight, temperature |
+| `percentage_calculator` | All kinds of percentage calculations |
 
 ## 🚀 Quick Start
 

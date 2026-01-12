@@ -37,8 +37,21 @@ type Tool<TParams> = {
     execute: (params: TParams) => Promise<ToolResult>;
 };
 
+// Tool 1: Time Tool
+const timeTool: Tool<{}> = {
+    name: "current_time",
+    description: "Gibt aktuelle Uhrzeit und Datum zurück. Nutze wenn jemand nach der Zeit fragt.",
+    schema: z.object({}),
+    execute: async () => {
+        return {
+            success: true,
+            time: new Date().toLocaleTimeString("de-DE"),
+            date: new Date().toLocaleDateString("de-DE")
+        };
+    }
+};
 
-// Tool 1: Grundrechenarten
+// Tool 2: Grundrechenarten
 // Führt mathematische Berechnungen durch
 const calculatorTool: Tool<{ expression: string }> = {
     name: "calculator",
@@ -67,16 +80,247 @@ const calculatorTool: Tool<{ expression: string }> = {
     }
 };
 
-const timeTool: Tool<{}> = {
-    name: "current_time",
-    description: "Gibt aktuelle Uhrzeit und Datum zurück. Nutze wenn jemand nach der Zeit fragt.",
-    schema: z.object({}),
-    execute: async () => {
+// Tool 3: Trinkgeld-Rechner
+// Berechnet Trinkgeld und Gesamtbetrag für Restaurant-Rechnungen
+const tipCalculatorTool: Tool<{ amount: number; tipPercent: number }> = {
+    name: "tip_calculator",
+    description: "Berechnet Trinkgeld und Gesamtbetrag. Nutze für Restaurant-Rechnungen. Parameter: amount (Rechnungsbetrag), tipPercent (Trinkgeld in %, default 15)",
+    schema: z.object({
+        amount: z.number().positive().describe("Rechnungsbetrag in Euro"),
+        tipPercent: z.number().min(0).max(100).default(15).describe("Trinkgeld in Prozent (0-100, default: 15)")
+    }),
+    execute: async (params: { amount: number; tipPercent: number }) => {
+        const tipAmount = params.amount * (params.tipPercent / 100);
+        const totalAmount = params.amount + tipAmount;
+
         return {
             success: true,
-            time: new Date().toLocaleTimeString("de-DE"),
-            date: new Date().toLocaleDateString("de-DE")
+            originalAmount: params.amount,
+            tipPercent: params.tipPercent,
+            tipAmount: Math.round(tipAmount * 100) / 100,
+            totalAmount: Math.round(totalAmount * 100) / 100
         };
+    }
+};
+
+// Tool 4: Kredit-Rechner
+// Berechnet monatliche Rate für ein Darlehen
+const loanCalculatorTool: Tool<{ principal: number; annualRate: number; years: number }> = {
+    name: "loan_calculator",
+    description: "Berechnet die monatliche Rate für einen Kredit/Darlehen. Parameter: principal (Kreditsumme), annualRate (Jahreszins in %), years (Laufzeit in Jahren)",
+    schema: z.object({
+        principal: z.number().positive().describe("Kreditsumme in Euro"),
+        annualRate: z.number().min(0).max(50).describe("Jahreszins in Prozent (z.B. 5 für 5%)"),
+        years: z.number().int().positive().max(50).describe("Laufzeit in Jahren")
+    }),
+    execute: async (params: { principal: number; annualRate: number; years: number }) => {
+        const monthlyRate = params.annualRate / 100 / 12;  // Monatlicher Zinssatz
+        const numPayments = params.years * 12;              // Anzahl der Zahlungen
+
+        // Formel für Annuitätendarlehen
+        // M = P * [r(1+r)^n] / [(1+r)^n - 1]
+        let monthlyPayment: number;
+
+        if (monthlyRate === 0) {
+            // Sonderfall: 0% Zinsen
+            monthlyPayment = params.principal / numPayments;
+        } else {
+            const factor = Math.pow(1 + monthlyRate, numPayments);
+            monthlyPayment = params.principal * (monthlyRate * factor) / (factor - 1);
+        }
+
+        const totalPayment = monthlyPayment * numPayments;
+        const totalInterest = totalPayment - params.principal;
+
+        return {
+            success: true,
+            principal: params.principal,
+            annualRate: params.annualRate,
+            years: params.years,
+            monthlyPayment: Math.round(monthlyPayment * 100) / 100,
+            totalPayment: Math.round(totalPayment * 100) / 100,
+            totalInterest: Math.round(totalInterest * 100) / 100
+        };
+    }
+};
+
+// Tool 5: Sparziel-Rechner
+// Berechnet wie viel monatlich gespart werden muss
+const savingsCalculatorTool: Tool<{ goal: number; months: number; currentSavings: number }> = {
+    name: "savings_calculator",
+    description: "Berechnet wie viel monatlich gespart werden muss um ein Ziel zu erreichen. Parameter: goal (Zielbetrag), months (Anzahl Monate), currentSavings (bereits gespart, default 0)",
+    schema: z.object({
+        goal: z.number().positive().describe("Sparziel in Euro"),
+        months: z.number().int().positive().max(600).describe("Anzahl der Monate"),
+        currentSavings: z.number().min(0).default(0).describe("Bereits angespartes Geld (default: 0)")
+    }),
+    execute: async (params: { goal: number; months: number; currentSavings: number }) => {
+        const remaining = params.goal - params.currentSavings;
+
+        if (remaining <= 0) {
+            return {
+                success: true,
+                message: "Glückwunsch! Du hast dein Sparziel bereits erreicht!",
+                goal: params.goal,
+                currentSavings: params.currentSavings,
+                monthlyRequired: 0,
+                alreadyReached: true
+            };
+        }
+
+        const monthlyRequired = remaining / params.months;
+        const weeklyRequired = monthlyRequired / 4.33;  // Durchschnittliche Wochen pro Monat
+        const dailyRequired = monthlyRequired / 30;
+
+        return {
+            success: true,
+            goal: params.goal,
+            currentSavings: params.currentSavings,
+            remaining: Math.round(remaining * 100) / 100,
+            months: params.months,
+            monthlyRequired: Math.round(monthlyRequired * 100) / 100,
+            weeklyRequired: Math.round(weeklyRequired * 100) / 100,
+            dailyRequired: Math.round(dailyRequired * 100) / 100
+        };
+    }
+};
+
+// Tool 6: Einheiten-Umrechner
+// Konvertiert zwischen verschiedenen Einheiten
+const unitConverterTool: Tool<{ value: number; from: string; to: string }> = {
+    name: "unit_converter",
+    description: "Konvertiert zwischen Einheiten. Unterstützt: Länge (km, m, cm, mm, miles, feet, inches), Gewicht (kg, g, mg, lb, oz), Temperatur (celsius, fahrenheit, kelvin)",
+    schema: z.object({
+        value: z.number().describe("Der Wert der umgerechnet werden soll"),
+        from: z.string().describe("Ausgangseinheit (z.B. 'km', 'celsius', 'kg')"),
+        to: z.string().describe("Zieleinheit (z.B. 'miles', 'fahrenheit', 'lb')")
+    }),
+    execute: async (params: { value: number; from: string; to: string }) => {
+        const from = params.from.toLowerCase();
+        const to = params.to.toLowerCase();
+
+        // Längen-Konvertierung (alles zu Metern, dann zur Zieleinheit)
+        const lengthToMeters: Record<string, number> = {
+            km: 1000, m: 1, cm: 0.01, mm: 0.001,
+            miles: 1609.34, feet: 0.3048, ft: 0.3048, inches: 0.0254, inch: 0.0254, in: 0.0254
+        };
+
+        // Gewicht-Konvertierung (alles zu Gramm, dann zur Zieleinheit)
+        const weightToGrams: Record<string, number> = {
+            kg: 1000, g: 1, mg: 0.001,
+            lb: 453.592, lbs: 453.592, oz: 28.3495
+        };
+
+        // Temperatur-Konvertierung
+        if (['celsius', 'fahrenheit', 'kelvin', 'c', 'f', 'k'].includes(from) &&
+            ['celsius', 'fahrenheit', 'kelvin', 'c', 'f', 'k'].includes(to)) {
+
+            // Normalize to full names
+            const fromUnit = from === 'c' ? 'celsius' : from === 'f' ? 'fahrenheit' : from === 'k' ? 'kelvin' : from;
+            const toUnit = to === 'c' ? 'celsius' : to === 'f' ? 'fahrenheit' : to === 'k' ? 'kelvin' : to;
+
+            // Convert to Celsius first
+            let celsius: number;
+            if (fromUnit === 'celsius') celsius = params.value;
+            else if (fromUnit === 'fahrenheit') celsius = (params.value - 32) * 5/9;
+            else celsius = params.value - 273.15;  // kelvin
+
+            // Convert from Celsius to target
+            let result: number;
+            if (toUnit === 'celsius') result = celsius;
+            else if (toUnit === 'fahrenheit') result = celsius * 9/5 + 32;
+            else result = celsius + 273.15;  // kelvin
+
+            return {
+                success: true,
+                original: `${params.value} ${from}`,
+                converted: `${Math.round(result * 100) / 100} ${to}`,
+                value: Math.round(result * 100) / 100
+            };
+        }
+
+        // Längen-Konvertierung
+        if (lengthToMeters[from] && lengthToMeters[to]) {
+            const meters = params.value * lengthToMeters[from];
+            const result = meters / lengthToMeters[to];
+
+            return {
+                success: true,
+                original: `${params.value} ${from}`,
+                converted: `${Math.round(result * 10000) / 10000} ${to}`,
+                value: Math.round(result * 10000) / 10000
+            };
+        }
+
+        // Gewicht-Konvertierung
+        if (weightToGrams[from] && weightToGrams[to]) {
+            const grams = params.value * weightToGrams[from];
+            const result = grams / weightToGrams[to];
+
+            return {
+                success: true,
+                original: `${params.value} ${from}`,
+                converted: `${Math.round(result * 10000) / 10000} ${to}`,
+                value: Math.round(result * 10000) / 10000
+            };
+        }
+
+        return {
+            success: false,
+            error: `Konvertierung von '${from}' zu '${to}' nicht unterstützt. Unterstützte Einheiten: km, m, cm, mm, miles, feet, inches (Länge), kg, g, mg, lb, oz (Gewicht), celsius, fahrenheit, kelvin (Temperatur)`
+        };
+    }
+};
+
+// Tool 7: Prozent-Rechner
+// Verschiedene Prozentberechnungen
+const percentageCalculatorTool: Tool<{ mode: 'of' | 'change' | 'what'; value1: number; value2: number }> = {
+    name: "percentage_calculator",
+    description: "Berechnet Prozente. Modi: 'of' (X% von Y), 'change' (Prozentuale Änderung von X zu Y), 'what' (X ist wieviel % von Y)",
+    schema: z.object({
+        mode: z.enum(['of', 'change', 'what']).describe("Berechnungsmodus: 'of', 'change', oder 'what'"),
+        value1: z.number().describe("Erster Wert"),
+        value2: z.number().describe("Zweiter Wert")
+    }),
+    execute: async (params: { mode: 'of' | 'change' | 'what'; value1: number; value2: number }) => {
+        switch (params.mode) {
+            case 'of':
+                // X% von Y
+                const ofResult = (params.value1 / 100) * params.value2;
+                return {
+                    success: true,
+                    calculation: `${params.value1}% von ${params.value2}`,
+                    result: Math.round(ofResult * 100) / 100
+                };
+
+            case 'change':
+                // Prozentuale Änderung von X zu Y
+                if (params.value1 === 0) {
+                    return { success: false, error: "Division durch Null: Startwert darf nicht 0 sein" };
+                }
+                const changeResult = ((params.value2 - params.value1) / params.value1) * 100;
+                return {
+                    success: true,
+                    calculation: `Änderung von ${params.value1} zu ${params.value2}`,
+                    result: Math.round(changeResult * 100) / 100,
+                    direction: changeResult >= 0 ? "Zunahme" : "Abnahme"
+                };
+
+            case 'what':
+                // X ist wieviel % von Y?
+                if (params.value2 === 0) {
+                    return { success: false, error: "Division durch Null: Bezugswert darf nicht 0 sein" };
+                }
+                const whatResult = (params.value1 / params.value2) * 100;
+                return {
+                    success: true,
+                    calculation: `${params.value1} ist X% von ${params.value2}`,
+                    result: Math.round(whatResult * 100) / 100
+                };
+
+            default:
+                return { success: false, error: "Ungültiger Modus" };
+        }
     }
 };
 
@@ -85,9 +329,14 @@ const timeTool: Tool<{}> = {
 // =============================================================================
 
 const allTools: Array<Tool<any>> = [
+    timeTool,
     calculatorTool,
-    timeTool
-]
+    tipCalculatorTool,
+    loanCalculatorTool,
+    savingsCalculatorTool,
+    unitConverterTool,
+    percentageCalculatorTool
+];
 
 // =============================================================================
 // ERROR HANDLING
@@ -324,12 +573,35 @@ async function runTests() {
     const tests = [
         // No tool
         {name: "Basic question", query: "Why is a raven like a writing desk?"},
+
+        // Date
+        {name: "Datum", query: "Welche Uhrzeit haben wir grade und welches Datum ist heute?"},
+
         // Basic Calculator
         {name: "Grundrechnung", query: "Was ist 1500 * 12?"},
         {name: "Komplexe Rechnung", query: "Berechne (500 + 300) * 1.19"},
 
-        // Date
-        {name: "Datum", query: "Welche Uhrzeit haben wir grade und welches Datum ist heute?"},
+        // Tip Calculator
+        { name: "Trinkgeld Standard", query: "Ich habe eine Rechnung von 85 Euro. Wie viel Trinkgeld sollte ich geben?" },
+        { name: "Trinkgeld Custom", query: "Berechne 20% Trinkgeld für eine Rechnung von 120 Euro" },
+
+        // Loan Calculator
+        { name: "Kredit", query: "Ich möchte 200.000 Euro Kredit aufnehmen bei 4% Zinsen für 25 Jahre. Wie hoch ist die monatliche Rate?" },
+
+        // Savings Calculator
+        { name: "Sparziel", query: "Ich möchte in 2 Jahren 10.000 Euro sparen. Ich habe bereits 2000 Euro. Wie viel muss ich monatlich sparen?" },
+
+        // Unit Converter
+        { name: "Länge", query: "Wie viel sind 100 Kilometer in Meilen?" },
+        { name: "Temperatur", query: "Rechne 30 Grad Celsius in Fahrenheit um" },
+        { name: "Gewicht", query: "Wie viel sind 75 kg in Pfund?" },
+
+        // Percentage Calculator
+        { name: "Prozent von", query: "Was sind 15% von 200?" },
+        { name: "Prozentuale Änderung", query: "Um wie viel Prozent ist der Preis gestiegen wenn er von 80 auf 100 Euro ging?" },
+
+        // Kombiniert
+        { name: "Kombiniert", query: "Ich verdiene 3500 Euro im Monat. Wie viel sind das im Jahr und wie viel davon sind 42% Steuern?" }
     ];
 
     let passed = 0;
